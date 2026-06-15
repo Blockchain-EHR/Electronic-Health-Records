@@ -1,18 +1,26 @@
-const { ethers, network } = require("hardhat");
-const fs = require("fs");
-const path = require("path");
+import { network } from "hardhat";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 async function main() {
+  const { ethers, networkName } = await network.create();
+
   const [deployer] = await ethers.getSigners();
 
   console.log("Deploying with:", deployer.address);
-  console.log("Network:", network.name);
+  console.log("Network:", networkName);
 
-  const Registry = await ethers.getContractFactory(
-      "MedicalRecordRegistry"
+  const registry = await ethers.deployContract(
+      "MedicalRecordRegistry",
+      [deployer.address],
+      deployer
   );
 
-  const registry = await Registry.deploy(deployer.address);
+  console.log("Waiting for deployment confirmation...");
 
   await registry.waitForDeployment();
 
@@ -25,6 +33,12 @@ async function main() {
       "../artifacts/contracts/MedicalRecordRegistry.sol/MedicalRecordRegistry.json"
   );
 
+  if (!fs.existsSync(artifactPath)) {
+    throw new Error(
+        `Contract artifact bulunamadı: ${artifactPath}. Önce npm run compile çalıştır.`
+    );
+  }
+
   const artifact = JSON.parse(
       fs.readFileSync(artifactPath, "utf8")
   );
@@ -32,8 +46,8 @@ async function main() {
   const exportData = {
     contractAddress,
     abi: artifact.abi,
-    network: network.name,
-    deployedAt: new Date().toISOString(),
+    network: networkName,
+    deployedAt: new Date().toISOString()
   };
 
   const backendTarget = path.join(
@@ -59,35 +73,38 @@ async function main() {
     );
   } else {
     console.log(
-        "Frontend projesi bulunmadığı için frontend ABI export atlandı."
+        "Frontend projesi bulunmadığı için frontend ABI export işlemi atlandı."
     );
   }
 
-  exportTargets.forEach((directory) => {
+  for (const directory of exportTargets) {
     fs.mkdirSync(directory, {
-      recursive: true,
+      recursive: true
     });
 
-    fs.writeFileSync(
-        path.join(
-            directory,
-            "MedicalRecordRegistry.json"
-        ),
-        JSON.stringify(exportData, null, 2)
+    const outputFile = path.join(
+        directory,
+        "MedicalRecordRegistry.json"
     );
 
-    console.log("ABI exported to:", directory);
-  });
+    fs.writeFileSync(
+        outputFile,
+        JSON.stringify(exportData, null, 2),
+        "utf8"
+    );
 
-  console.log("\nDeploy tamamlandi.");
+    console.log("ABI exported to:", outputFile);
+  }
+
+  console.log("\nDeploy tamamlandı.");
   console.log("Contract Address:", contractAddress);
-  console.log("Network:", network.name);
+  console.log("Network:", networkName);
   console.log("Deployed At:", exportData.deployedAt);
 }
 
-main()
-    .then(() => process.exit(0))
-    .catch((error) => {
-      console.error(error);
-      process.exit(1);
-    });
+main().catch((error) => {
+  console.error("\nDeployment başarısız oldu:");
+  console.error(error);
+
+  process.exitCode = 1;
+});
