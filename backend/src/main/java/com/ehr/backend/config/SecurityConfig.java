@@ -53,7 +53,8 @@ public class SecurityConfig {
                                 "/error",
                                 "/api/health",
                                 "/api/auth/register",
-                                "/api/auth/login"
+                                "/api/auth/login",
+                                "/api/blockchain/status"
                         )
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
