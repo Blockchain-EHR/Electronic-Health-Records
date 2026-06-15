@@ -7,21 +7,25 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AccessGrantRepository
-    extends JpaRepository<AccessGrant, UUID> {
+        extends JpaRepository<AccessGrant, UUID> {
 
-    Optional<AccessGrant>
-    findByPatient_IdAndDoctor_Id(
-        UUID patientId,
-        UUID doctorUserId
+    Optional<AccessGrant> findByPatient_IdAndDoctor_Id(
+            UUID patientId,
+            UUID doctorUserId
     );
 
     List<AccessGrant>
     findAllByPatient_IdAndActiveTrueOrderByGrantedAtDesc(
-        UUID patientId
+            UUID patientId
     );
 
     List<AccessGrant>
     findAllByDoctor_IdAndActiveTrueOrderByGrantedAtDesc(
-        UUID doctorUserId
+            UUID doctorUserId
+    );
+
+    boolean existsByPatient_IdAndDoctor_IdAndActiveTrue(
+            UUID patientId,
+            UUID doctorUserId
     );
 }
