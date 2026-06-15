@@ -1,5 +1,7 @@
 package com.ehr.backend.blockchain;
 
+import com.ehr.backend.access.AccessGrantService;
+import com.ehr.backend.access.dto.AccessGrantOperationResponse;
 import com.ehr.backend.blockchain.dto.BlockchainAccessResponse;
 import com.ehr.backend.blockchain.dto.BlockchainIdentityResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,43 +17,60 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/blockchain")
 @ConditionalOnProperty(
-        prefix = "blockchain",
-        name = "enabled",
-        havingValue = "true"
+    prefix = "blockchain",
+    name = "enabled",
+    havingValue = "true"
 )
 public class BlockchainIdentityController {
 
     private final BlockchainIdentityService identityService;
+    private final AccessGrantService accessGrantService;
 
     public BlockchainIdentityController(
-            BlockchainIdentityService identityService
+        BlockchainIdentityService identityService,
+        AccessGrantService accessGrantService
     ) {
         this.identityService = identityService;
+        this.accessGrantService = accessGrantService;
     }
 
     @PostMapping("/identity/sync")
     @PreAuthorize(
-            "hasAnyRole('DOCTOR', 'PATIENT')"
+        "hasAnyRole('DOCTOR', 'PATIENT')"
     )
     public BlockchainIdentityResponse syncIdentity(
-            Authentication authentication
+        Authentication authentication
     ) {
         return identityService.syncCurrentUser(
-                authentication.getName()
+            authentication.getName()
         );
     }
 
+    /*
+     * Eski endpoint korunuyor.
+     * Fakat işlem artık AccessGrantService üzerinden
+     * geçtiği için DB ve audit log da güncelleniyor.
+     */
     @PostMapping(
-            "/access/doctors/{doctorUserId}"
+        "/access/doctors/{doctorUserId}"
     )
     @PreAuthorize("hasRole('PATIENT')")
     public BlockchainAccessResponse grantDoctorAccess(
-            @PathVariable UUID doctorUserId,
-            Authentication authentication
+        @PathVariable UUID doctorUserId,
+        Authentication authentication
     ) {
-        return identityService.grantDoctorAccess(
+        AccessGrantOperationResponse result =
+            accessGrantService.grantAccess(
                 authentication.getName(),
                 doctorUserId
+            );
+
+        return new BlockchainAccessResponse(
+            result.accessGrant().patientId(),
+            result.accessGrant().doctorUserId(),
+            result.accessGrant().doctorWalletAddress(),
+            result.alreadyInRequestedState(),
+            result.transactionHash()
         );
     }
 }

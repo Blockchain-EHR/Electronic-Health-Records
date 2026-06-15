@@ -1,5 +1,7 @@
 package com.ehr.backend.record;
 
+import com.ehr.backend.audit.AuditAction;
+import com.ehr.backend.audit.AuditLogService;
 import com.ehr.backend.blockchain.MedicalRecordBlockchainReadService;
 import com.ehr.backend.blockchain.MedicalRecordBlockchainReadService.BlockchainVerification;
 import com.ehr.backend.hash.FileHashService;
@@ -25,13 +27,21 @@ import java.util.UUID;
 @Service
 public class MedicalRecordQueryService {
 
-    private final MedicalRecordRepository medicalRecordRepository;
+    private final MedicalRecordRepository
+        medicalRecordRepository;
+
     private final PatientRepository patientRepository;
     private final UserRepository userRepository;
-    private final MedicalRecordStorageService storageService;
+
+    private final MedicalRecordStorageService
+        storageService;
+
     private final FileHashService fileHashService;
+
     private final MedicalRecordBlockchainReadService
         blockchainReadService;
+
+    private final AuditLogService auditLogService;
 
     public MedicalRecordQueryService(
         MedicalRecordRepository medicalRecordRepository,
@@ -40,7 +50,8 @@ public class MedicalRecordQueryService {
         MedicalRecordStorageService storageService,
         FileHashService fileHashService,
         MedicalRecordBlockchainReadService
-            blockchainReadService
+            blockchainReadService,
+        AuditLogService auditLogService
     ) {
         this.medicalRecordRepository =
             medicalRecordRepository;
@@ -48,7 +59,9 @@ public class MedicalRecordQueryService {
         this.userRepository = userRepository;
         this.storageService = storageService;
         this.fileHashService = fileHashService;
-        this.blockchainReadService = blockchainReadService;
+        this.blockchainReadService =
+            blockchainReadService;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional(readOnly = true)
@@ -58,7 +71,10 @@ public class MedicalRecordQueryService {
         User authenticatedUser =
             getAuthenticatedUser(authenticatedEmail);
 
-        if (authenticatedUser.getRole() != Role.PATIENT) {
+        if (
+            authenticatedUser.getRole()
+                != Role.PATIENT
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
                 "Only patients can list their own records"
@@ -104,7 +120,10 @@ public class MedicalRecordQueryService {
                 )
             );
 
-        ensureDoctorHasAccess(doctor, patient);
+        ensureDoctorHasAccess(
+            doctor,
+            patient
+        );
 
         return medicalRecordRepository
             .findAllByPatient_IdOrderByCreatedAtDesc(
@@ -115,7 +134,7 @@ public class MedicalRecordQueryService {
             .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MedicalRecordResponse getRecord(
         String authenticatedEmail,
         UUID recordId
@@ -131,10 +150,20 @@ public class MedicalRecordQueryService {
             medicalRecord.getPatient()
         );
 
+        auditLogService.log(
+            authenticatedUser,
+            AuditAction.RECORD_VIEWED,
+            medicalRecord.getPatient(),
+            medicalRecord,
+            null,
+            null,
+            "Medical record details viewed"
+        );
+
         return toResponse(medicalRecord);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MedicalRecordDownload prepareDownload(
         String authenticatedEmail,
         UUID recordId
@@ -157,7 +186,9 @@ public class MedicalRecordQueryService {
             );
 
         String recalculatedHash =
-            calculateStoredFileHash(storedResource);
+            calculateStoredFileHash(
+                storedResource
+            );
 
         if (
             !hashesMatch(
@@ -171,6 +202,17 @@ public class MedicalRecordQueryService {
             );
         }
 
+        auditLogService.log(
+            authenticatedUser,
+            AuditAction.RECORD_DOWNLOADED,
+            medicalRecord.getPatient(),
+            medicalRecord,
+            null,
+            null,
+            "Medical record downloaded after "
+                + "successful integrity check"
+        );
+
         return new MedicalRecordDownload(
             storedResource.resource(),
             medicalRecord.getFileName(),
@@ -179,8 +221,9 @@ public class MedicalRecordQueryService {
         );
     }
 
-    @Transactional(readOnly = true)
-    public MedicalRecordVerificationResponse verifyRecord(
+    @Transactional
+    public MedicalRecordVerificationResponse
+    verifyRecord(
         String authenticatedEmail,
         UUID recordId
     ) {
@@ -202,29 +245,40 @@ public class MedicalRecordQueryService {
             );
 
         String recalculatedHash =
-            calculateStoredFileHash(storedResource);
-
-        boolean fileIntegrityValid = hashesMatch(
-            medicalRecord.getRecordHash(),
-            recalculatedHash
-        );
-
-        BlockchainVerification blockchainVerification =
-            blockchainReadService.verifyRecord(
-                medicalRecord.getPatient().getId(),
-                medicalRecord.getRecordHash()
+            calculateStoredFileHash(
+                storedResource
             );
 
+        boolean fileIntegrityValid =
+            hashesMatch(
+                medicalRecord.getRecordHash(),
+                recalculatedHash
+            );
+
+        BlockchainVerification
+            blockchainVerification =
+                blockchainReadService.verifyRecord(
+                    medicalRecord
+                        .getPatient()
+                        .getId(),
+                    medicalRecord.getRecordHash()
+                );
+
         String doctorWalletAddress =
-            medicalRecord.getDoctor().getWalletAddress();
+            medicalRecord
+                .getDoctor()
+                .getWalletAddress();
 
         boolean uploaderMatchesDoctor =
             doctorWalletAddress != null
                 && !doctorWalletAddress.isBlank()
-                && blockchainVerification.uploadedBy() != null
-                && doctorWalletAddress.equalsIgnoreCase(
-                    blockchainVerification.uploadedBy()
-                );
+                && blockchainVerification
+                    .uploadedBy() != null
+                && doctorWalletAddress
+                    .equalsIgnoreCase(
+                        blockchainVerification
+                            .uploadedBy()
+                    );
 
         boolean fullyVerified =
             fileIntegrityValid
@@ -232,21 +286,38 @@ public class MedicalRecordQueryService {
                 && blockchainVerification.valid()
                 && uploaderMatchesDoctor;
 
-        return new MedicalRecordVerificationResponse(
-            medicalRecord.getId(),
-            medicalRecord.getRecordHash(),
-            recalculatedHash,
-            fileIntegrityValid,
-            blockchainVerification.exists(),
-            blockchainVerification.valid(),
-            blockchainVerification.timestamp(),
-            blockchainVerification.uploadedBy(),
-            uploaderMatchesDoctor,
-            fullyVerified
+        MedicalRecordVerificationResponse response =
+            new MedicalRecordVerificationResponse(
+                medicalRecord.getId(),
+                medicalRecord.getRecordHash(),
+                recalculatedHash,
+                fileIntegrityValid,
+                blockchainVerification.exists(),
+                blockchainVerification.valid(),
+                blockchainVerification.timestamp(),
+                blockchainVerification.uploadedBy(),
+                uploaderMatchesDoctor,
+                fullyVerified
+            );
+
+        auditLogService.log(
+            authenticatedUser,
+            AuditAction.RECORD_VERIFIED,
+            medicalRecord.getPatient(),
+            medicalRecord,
+            null,
+            medicalRecord.getTransactionHash(),
+            "Medical record verification completed. "
+                + "fullyVerified="
+                + fullyVerified
         );
+
+        return response;
     }
 
-    private MedicalRecord getMedicalRecord(UUID recordId) {
+    private MedicalRecord getMedicalRecord(
+        UUID recordId
+    ) {
         if (recordId == null) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -264,7 +335,9 @@ public class MedicalRecordQueryService {
             );
     }
 
-    private User getAuthenticatedUser(String email) {
+    private User getAuthenticatedUser(
+        String email
+    ) {
         if (email == null || email.isBlank()) {
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
@@ -297,25 +370,36 @@ public class MedicalRecordQueryService {
         User authenticatedUser,
         Patient recordPatient
     ) {
-        if (authenticatedUser.getRole() == Role.PATIENT) {
+        if (
+            authenticatedUser.getRole()
+                == Role.PATIENT
+        ) {
             Patient authenticatedPatient =
-                getPatientByUser(authenticatedUser);
+                getPatientByUser(
+                    authenticatedUser
+                );
 
             if (
-                !authenticatedPatient.getId().equals(
-                    recordPatient.getId()
-                )
+                !authenticatedPatient
+                    .getId()
+                    .equals(
+                        recordPatient.getId()
+                    )
             ) {
                 throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "You cannot access another patient's records"
+                    "You cannot access another "
+                        + "patient's records"
                 );
             }
 
             return;
         }
 
-        if (authenticatedUser.getRole() == Role.DOCTOR) {
+        if (
+            authenticatedUser.getRole()
+                == Role.DOCTOR
+        ) {
             ensureDoctorHasAccess(
                 authenticatedUser,
                 recordPatient
@@ -326,7 +410,8 @@ public class MedicalRecordQueryService {
 
         throw new ResponseStatusException(
             HttpStatus.FORBIDDEN,
-            "You are not authorized to access medical records"
+            "You are not authorized to access "
+                + "medical records"
         );
     }
 
@@ -356,17 +441,20 @@ public class MedicalRecordQueryService {
         if (!hasAccess) {
             throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
-                "The patient has not granted access to this doctor"
+                "The patient has not granted "
+                    + "access to this doctor"
             );
         }
     }
 
     private String calculateStoredFileHash(
-        StoredMedicalRecordResource storedResource
+        StoredMedicalRecordResource
+            storedResource
     ) {
-        return "0x" + fileHashService.calculateSha256(
-            storedResource.absolutePath()
-        );
+        return "0x"
+            + fileHashService.calculateSha256(
+                storedResource.absolutePath()
+            );
     }
 
     private boolean hashesMatch(
@@ -380,9 +468,10 @@ public class MedicalRecordQueryService {
             return false;
         }
 
-        return normalizeHash(expectedHash).equals(
-            normalizeHash(actualHash)
-        );
+        return normalizeHash(expectedHash)
+            .equals(
+                normalizeHash(actualHash)
+            );
     }
 
     private String normalizeHash(String hash) {
@@ -402,7 +491,9 @@ public class MedicalRecordQueryService {
             medicalRecord.getId(),
             medicalRecord.getPatient().getId(),
             medicalRecord.getDoctor().getId(),
-            medicalRecord.getDoctor().getFullName(),
+            medicalRecord
+                .getDoctor()
+                .getFullName(),
             medicalRecord.getFileName(),
             medicalRecord.getRecordType(),
             medicalRecord.getRecordHash(),
