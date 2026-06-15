@@ -1,12 +1,20 @@
 package com.ehr.backend.blockchain;
 
-import com.ehr.backend.blockchain.contract.MedicalRecordRegistryContract;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.ehr.backend.blockchain.contract
+        .MedicalRecordRegistryContract;
+import com.ehr.backend.blockchain.contract
+        .MedicalRecordRegistryContract.RecordVerification;
+
+import org.springframework.boot.autoconfigure.condition
+        .ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.methods.response.TransactionReceipt;
+import org.web3j.protocol.core.methods.response
+        .TransactionReceipt;
 import org.web3j.tx.TransactionManager;
 import org.web3j.tx.gas.ContractGasProvider;
+
+import java.math.BigInteger;
 
 @Service
 @ConditionalOnProperty(
@@ -90,7 +98,9 @@ public class BlockchainRegistryClient {
     ) {
         try {
             TransactionReceipt receipt = contract()
-                    .registerDoctor(doctorWalletAddress)
+                    .registerDoctor(
+                            doctorWalletAddress
+                    )
                     .send();
 
             return transactionHash(
@@ -153,6 +163,68 @@ public class BlockchainRegistryClient {
         }
     }
 
+    public synchronized String addRecord(
+            byte[] patientId,
+            byte[] recordHash,
+            byte[] recordType,
+            String actualDoctorAddress
+    ) {
+        try {
+            TransactionReceipt receipt = contract()
+                    .addRecord(
+                            patientId,
+                            recordHash,
+                            recordType,
+                            actualDoctorAddress
+                    )
+                    .send();
+
+            return transactionHash(
+                    receipt,
+                    "addRecord"
+            );
+        } catch (Exception exception) {
+            throw operationFailed(
+                    "addRecord",
+                    exception
+            );
+        }
+    }
+
+    public BigInteger getRecordCount(
+            byte[] patientId
+    ) {
+        try {
+            return contract()
+                    .getRecordCount(patientId)
+                    .send();
+        } catch (Exception exception) {
+            throw operationFailed(
+                    "getRecordCount",
+                    exception
+            );
+        }
+    }
+
+    public RecordVerification verifyRecord(
+            byte[] patientId,
+            byte[] recordHash
+    ) {
+        try {
+            return contract()
+                    .verifyRecord(
+                            patientId,
+                            recordHash
+                    )
+                    .send();
+        } catch (Exception exception) {
+            throw operationFailed(
+                    "verifyRecord",
+                    exception
+            );
+        }
+    }
+
     private MedicalRecordRegistryContract contract() {
         BlockchainStatusResponse status =
                 statusService.getStatus();
@@ -168,7 +240,8 @@ public class BlockchainRegistryClient {
         if (status.contractAddress() == null
                 || status.contractAddress().isBlank()) {
             throw new IllegalStateException(
-                    "Contract address could not be determined"
+                    "Contract address could not "
+                            + "be determined"
             );
         }
 
@@ -187,7 +260,8 @@ public class BlockchainRegistryClient {
         if (receipt == null) {
             throw new IllegalStateException(
                     operation
-                            + " did not return a transaction receipt"
+                            + " did not return a "
+                            + "transaction receipt"
             );
         }
 
@@ -206,7 +280,8 @@ public class BlockchainRegistryClient {
                 || transactionHash.isBlank()) {
             throw new IllegalStateException(
                     operation
-                            + " did not return a transaction hash"
+                            + " did not return a "
+                            + "transaction hash"
             );
         }
 
