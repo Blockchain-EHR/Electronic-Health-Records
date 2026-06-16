@@ -29,13 +29,15 @@ public class MedicalRecordStorageService {
         "pdf",
         "jpg",
         "jpeg",
-        "png"
+        "png",
+        "txt"
     );
 
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
         "application/pdf",
         "image/jpeg",
         "image/png",
+        "text/plain",
         "application/octet-stream"
     );
 
