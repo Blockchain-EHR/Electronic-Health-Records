@@ -6,8 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UserRepository
-        extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmailIgnoreCase(
             String email
@@ -15,6 +14,10 @@ public interface UserRepository
 
     boolean existsByEmailIgnoreCase(
             String email
+    );
+
+    boolean existsByWalletAddressIgnoreCase(
+            String walletAddress
     );
 
     List<User> findAllByRoleOrderByFullNameAsc(
