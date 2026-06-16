@@ -9,6 +9,10 @@ target/
 *.class
 *.jar
 
+# Uploaded medical files
+uploads/
+backend/uploads/
+
 # IDE
 .idea/
 .vscode/
