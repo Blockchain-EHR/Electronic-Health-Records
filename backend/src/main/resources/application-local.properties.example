@@ -1,0 +1,10 @@
+# Copy this file as:
+#
+# application-local.properties
+#
+# Then replace the value below with the private key of
+# the local Hardhat relayer account.
+#
+# Never commit a real private key.
+
+blockchain.relayer-private-key=0xYOUR_LOCAL_HARDHAT_RELAYER_PRIVATE_KEY
